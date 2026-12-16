@@ -1379,8 +1379,16 @@ static int dma_chan_terminate_all(struct dma_chan *dchan)
 
 	axi_chan_disable(chan);
 
+	/*
+	 * Don't wait long for the channel to acknowledge the disable: if it
+	 * is stalled waiting for a peripheral handshake the enable bit never
+	 * clears and the abort below is needed anyway, and this can run in
+	 * atomic context (e.g. the ALSA PCM stop path) where waiting 50 ms
+	 * kept interrupts disabled for the whole poll. 200 us is plenty for
+	 * a channel that is not stalled to finish its current burst.
+	 */
 	ret = readl_poll_timeout_atomic(chan->chip->regs + DMAC_CHEN, val,
-					!(val & chan_active), 1000, 50000);
+					!(val & chan_active), 10, 200);
 	if (ret == -ETIMEDOUT) {
 		/*
 		 * The channel is probably stalled waiting for a handshake
